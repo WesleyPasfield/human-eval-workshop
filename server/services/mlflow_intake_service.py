@@ -206,9 +206,23 @@ class MLflowIntakeService:
         if messages and isinstance(messages[-1], dict) and 'content' in messages[-1]:
           return messages[-1]['content']
 
-      # Handle output format with response items
+      # Handle output format that is a list of items
       if isinstance(data, list):
-        # Look for response.output_item.done type items
+        # First, prefer the last assistant message with output_text content
+        for item in reversed(data):
+          if isinstance(item, dict) and item.get('type') == 'message' and item.get('role') == 'assistant':
+            content = item.get('content')
+            if isinstance(content, list):
+              texts = []
+              for content_item in content:
+                if isinstance(content_item, dict) and content_item.get('type') == 'output_text':
+                  text_value = content_item.get('text')
+                  if isinstance(text_value, str) and text_value:
+                    texts.append(text_value)
+              if texts:
+                return '\n'.join(texts)
+
+        # Fallback: Look for response.output_item.done type items
         for item in data:
           if isinstance(item, dict) and item.get('type') == 'response.output_item.done':
             item_data = item.get('item', {})
@@ -223,13 +237,19 @@ class MLflowIntakeService:
       if isinstance(data, dict) and data.get('object') == 'response' and 'output' in data:
         output_list = data['output']
         if isinstance(output_list, list):
-          for output_item in output_list:
+          # Prefer the last assistant message in the output list
+          for output_item in reversed(output_list):
             if isinstance(output_item, dict) and output_item.get('type') == 'message' and output_item.get('role') == 'assistant':
               content_list = output_item.get('content', [])
               if isinstance(content_list, list):
+                texts = []
                 for content_item in content_list:
                   if isinstance(content_item, dict) and content_item.get('type') == 'output_text':
-                    return content_item.get('text', '')
+                    text_value = content_item.get('text', '')
+                    if isinstance(text_value, str) and text_value:
+                      texts.append(text_value)
+                if texts:
+                  return '\n'.join(texts)
 
       # If no specific format found, return the original text
       return json_text
